@@ -117,6 +117,17 @@ def convert(src, dest, filters, flag):
         )
 
 
+def available(flag):
+    """最多等待十秒让上一进程释放显存和采样窗口，持续繁忙则返回错误。"""
+    deadline = time.monotonic() + 10
+    while True:
+        s.check(not flag.exists(), "cancelled")
+        state = s.gpu()
+        if state["utilization"] < MAX_USE or time.monotonic() >= deadline:
+            return state
+        time.sleep(0.5)
+
+
 def segment(row, spec, env, folder, flag, force):
     """按有效参数和素材摘要复用缓存，或生成经验证的独立 WAV。"""
     cfg, exe, models, versions, db = env
@@ -180,7 +191,7 @@ def segment(row, spec, env, folder, flag, force):
     else:
         files = []
         for i, part in enumerate(parts):
-            state = s.gpu()
+            state = available(flag)
             samples.append(state)
             s.check(
                 state["free_mib"] >= cfg.get("min_free_mib", MIN_FREE)

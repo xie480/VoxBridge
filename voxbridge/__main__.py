@@ -39,6 +39,17 @@ def execute(spec, retry=None):
         "invalid_manifest",
     )
     ids = set()
+    targets = set()
+    out = s.ident(spec.get("out", "merged"))
+    s.check(
+        all(kind in ("srt", "vtt") for kind in spec.get("subtitles", [])),
+        "invalid_subtitle",
+    )
+    s.check(
+        type(spec.get("cache", True)) is bool
+        and type(spec.get("normalize", False)) is bool,
+        "invalid_option",
+    )
     for row in rows:
         name = s.ident(row["id"])
         pause = row.get("pause_after_ms", 0)
@@ -48,6 +59,15 @@ def execute(spec, retry=None):
             and type(pause) is int
             and 0 <= pause <= synth.MAX_PAUSE,
             "invalid_segment",
+        )
+        target = s.ident(row.get("target", name))
+        s.check(
+            target not in targets and target not in (out, "merged"), "duplicate_target"
+        )
+        targets.add(target)
+        s.check(
+            "role" not in row or "voice" in row or row["role"] in spec.get("roles", {}),
+            "unknown_role",
         )
         ids.add(name)
     s.check(retry is None or retry in ids, "unknown_segment")
