@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "task_id": "demo",
+  "default_voice": "a",
+  "roles": {
+    "host": "b"
+  },
+  "subtitles": [
+    "srt",
+    "vtt"
+  ],
+  "segments": [
+    {
+      "id": "opening",
+      "text": "Yilena，早上好。",
+      "pause_after_ms": 300
+    },
+    {
+      "id": "question",
+      "role": "host",
+      "text": "Python 3.13 和 CUDA 可以一起使用吗？",
+      "target_ms": 3000
+    },
+    {
+      "id": "closing",
+      "text": "今天准备了三段示例。我们会先检查声音，再核对字幕的起止时间，最后把各个片段按顺序合并，保留原来的显示文字。请听完以后告诉我，哪一句需要调整？",
+      "speed": 1.05
+    }
+  ]
+}
