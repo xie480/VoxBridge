@@ -1,6 +1,13 @@
-# VoxBridge
+<h1 align="center">VoxBridge</h1>
 
-[中文](README.md) · [Agent instructions](SKILL.md) · [Scene manifest](examples/scenes.json)
+<p align="center">
+  <strong>Give local AI agents a voice.</strong><br>
+  A reusable local speech synthesis skill powered by VoxCPM2
+</p>
+
+<p align="center"><a href="README.md">简体中文</a> · English · <a href="SKILL.md">Agent integration</a> · <a href="examples/scenes.json">Scene example</a></p>
+
+---
 
 Generate local speech from text or a cast of speakers. Each run produces a new directory with individual WAV files, a mix and a manifest. No background server or downloads are required.
 
@@ -49,3 +56,13 @@ Set output_format to wav or mp3. Individual tracks stay WAV. Use subtitles with 
 Retry forces the selected ID and reuses valid cache entries for other segments. With cache set to false, every segment runs again. Output files, state and requested subtitles remain private on disk. Text may be visible to local process inspection.
 
 The lock covers one shared home. Set wait_seconds up to 3600 to wait for it. Waiting calls are not yet registered. Default minimum free GPU memory is 5600 MiB and the inference timeout is 180 seconds per chunk. A busy GPU or missing offload evidence prevents successful inference. Run isolated checks with python -m unittest discover -s tests -v.
+
+## Local acceptance
+
+Verified on Windows with an RTX 4060 Laptop GPU (8 GB), BaseLM Q8_0 + Acoustic F16 and the portable CUDA runtime:
+- 9/9 automated regression tests passed; the real CLI detected both model files and FFmpeg.
+- Three uncached segments with two separate synthetic reference voices took 41.000 seconds and produced an 18.977-second, 48 kHz WAV. GPU offload, file hashes and segment-level SRT/VTT timestamps were verified.
+- One segment was regenerated in 7.398 seconds without changing the other segment hashes. An independent uncached single-text run took 13.563 seconds and produced 4.480 seconds of audio.
+- MP3 export, busy-resource handling, error recovery and cancellation were tested locally.
+
+These are case-specific measurements, not general performance guarantees. Synthetic references were used; subjective quality, voice similarity, word-by-word pronunciation, actual Dot attachment delivery and production cross-skill integration have not been fully accepted.

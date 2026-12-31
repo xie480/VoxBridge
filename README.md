@@ -1,6 +1,13 @@
-# VoxBridge 声桥
+<h1 align="center">VoxBridge</h1>
 
-[English](README.en.md) · [Agent 调用规则](SKILL.md) · [分镜示例](examples/scenes.json)
+<p align="center">
+  <strong>声桥 · 让本地 AI Agent 开口说话</strong><br>
+  基于 VoxCPM2 的通用本机语音合成 Skill
+</p>
+
+<p align="center">简体中文 · <a href="README.en.md">English</a> · <a href="SKILL.md">Agent 调用</a> · <a href="examples/scenes.json">分镜示例</a></p>
+
+---
 
 把一段文字或多角色台词交给本机 VoxCPM2，取回独立 WAV、合并音频和片段时间轴。修改一行台词时，沿用原 ID 和清单，其他片段可以直接复用。
 
@@ -55,3 +62,13 @@ python -m voxbridge cancel --job demo
 每个私有目录同时运行一个合成任务。busy 时可设 wait_seconds 或 speak 的 --wait-seconds，最多等待 3600 秒，默认立即返回。等锁期间尚未登记任务。首卡空闲低于 min_free_mib（默认 5600）或利用率持续达到 80% 时返回 gpu_busy。单次推理 timeout 默认 180 秒。多个独立私有目录、其他软件和设备间不共享锁。异常断电可能留下 running 状态与未完成文件，检查进程后重新提交。
 
 运行 `python -m unittest discover -s tests -v` 做隔离回归。参考 [VoxCPM](https://github.com/OpenBMB/VoxCPM) 和 [llama.cpp-omni](https://github.com/tc-mb/llama.cpp-omni/blob/master/tools/omni/voxcpm2/README.md)。本机版本使用 --prompt-wav 与 --prompt-text，其他版本请先核对 --help。
+
+## 实际验收
+
+在 Windows、RTX 4060 Laptop 8 GB、BaseLM Q8_0 + Acoustic F16 与 portable CUDA 环境中验证：
+- 9/9 自动化回归通过，真实 CLI 能识别已安装模型及 FFmpeg。
+- 两个独立合成测试音色、三段无缓存配音：耗时 41.000 秒，生成 48 kHz、18.977 秒 WAV；各段 GPU 卸载、文件摘要与 SRT/VTT 片段时间轴均核验。
+- 单段重生成 7.398 秒，其他片段摘要保持不变；独立复验单次无缓存合成耗时 13.563 秒，音频 4.480 秒。
+- MP3 导出、队列繁忙、失败恢复及取消经过本机测试。
+
+这是特定机器上的一次验收，不代表其他设备性能。使用合成测试参考，未评价真实角色音色相似度；实际听感、逐字发音、Dots 正式附件交付及实际跨 Skill 集成尚未完整验收。
