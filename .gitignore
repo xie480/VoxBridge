@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+*.pyc
+.codex/
+*.gguf
+*.wav
+*.mp3
+*.flac
+*.sqlite*
+*.log
+private/
+output/
+outputs/
+cache/
+voices.local.json
+config.local.json
