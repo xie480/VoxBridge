@@ -1,0 +1,15 @@
+{
+  "voice_id": "a",
+  "name": "旁白",
+  "language": "zh",
+  "reference": "X:/private/a.wav",
+  "transcript": "X:/private/a.txt",
+  "source": "",
+  "authorization": "",
+  "description": "",
+  "scenarios": [
+    "旁白"
+  ],
+  "speed": 1,
+  "style": ""
+}
