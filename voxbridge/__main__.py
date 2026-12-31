@@ -1,6 +1,7 @@
 """VoxBridge 的 JSON 命令行入口和任务状态管理。"""
 
 import argparse
+import os
 import json
 import sys
 import time
@@ -31,6 +32,13 @@ def execute(spec, retry=None):
     """保存任务进度，每次执行写入独立版本，保留已完成片段。"""
     key = s.ident(spec.get("task_id", uuid.uuid4().hex))
     path = jobfile(key)
+    s.check(
+        set(spec)
+        <= set(
+            "schema_version task_id segments default_voice roles speed style output_format normalize subtitles out out_dir cache wait_seconds".split()
+        ),
+        "unknown_option",
+    )
     rows = spec["segments"]
     s.check(
         spec["schema_version"] == 1
@@ -51,6 +59,13 @@ def execute(spec, retry=None):
         "invalid_option",
     )
     for row in rows:
+        s.check(
+            set(row)
+            <= set(
+                "id text spoken_text voice role pause_after_ms target target_ms style speed seed".split()
+            ),
+            "unknown_segment_option",
+        )
         name = s.ident(row["id"])
         pause = row.get("pause_after_ms", 0)
         s.check(
@@ -71,7 +86,9 @@ def execute(spec, retry=None):
         )
         ids.add(name)
     s.check(retry is None or retry in ids, "unknown_segment")
-    with s.lock("gpu"):
+    wait = spec.get("wait_seconds", 0)
+    s.check(type(wait) is int and 0 <= wait <= 3600, "invalid_wait")
+    with s.lock("gpu", wait):
         started = time.monotonic()
         folder = s.OUTPUT / s.ident(spec.get("out_dir", key)) / uuid.uuid4().hex
         s.check(folder.resolve().is_relative_to(s.OUTPUT.resolve()), "outside_output")
@@ -115,9 +132,17 @@ def execute(spec, retry=None):
         return state
 
 
+class Parser(argparse.ArgumentParser):
+    """将命令格式错误转换为不含原始参数的 JSON 错误。"""
+
+    def error(self, message):
+        """忽略可能包含私有文本的参数提示，通知调用方检查语法。"""
+        raise ValueError("invalid_arguments")
+
+
 def main():
     """解析显式命令或标准输入，返回结构化执行结果。"""
-    parser = argparse.ArgumentParser(prog="voxbridge")
+    parser = Parser(prog="voxbridge")
     sub = parser.add_subparsers(dest="op", required=True)
     sub.add_parser("doctor")
     v = sub.add_parser("voices")
@@ -139,8 +164,19 @@ def main():
     p.add_argument("--voice", default="default")
     p.add_argument("--out", default="speech.wav")
     p.add_argument("--job")
+    p.add_argument("--wait-seconds", type=int, default=0)
     p.add_argument("--no-cache", action="store_true")
     args = parser.parse_args()
+    home = os.environ.get("VOXBRIDGE_HOME", "")
+    s.check(
+        Path(home).is_absolute() and not str(s.HOME).startswith(chr(92) * 2),
+        "invalid_home",
+    )
+    s.check(
+        not s.HOME.is_relative_to(Path(__file__).resolve().parents[1]),
+        "private_home_in_repo",
+    )
+    s.check(s.OUTPUT.resolve().is_relative_to(s.HOME), "outside_output")
     s.OUTPUT.mkdir(parents=True, exist_ok=True)
     if args.op == "doctor":
         return s.doctor()
@@ -155,7 +191,7 @@ def main():
         return state
     if args.op == "batch":
         spec = (
-            json.loads(sys.stdin.buffer.read().decode("utf-8-sig"))
+            s.parse(sys.stdin.buffer.read().decode("utf-8-sig"))
             if args.manifest == "-"
             else s.load(args.manifest)
         )
@@ -172,6 +208,7 @@ def main():
             out=stem,
             output_format=fmt,
             cache=not args.no_cache,
+            wait_seconds=args.wait_seconds,
         )
     )
 

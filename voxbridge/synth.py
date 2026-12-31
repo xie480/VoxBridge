@@ -144,7 +144,13 @@ def segment(row, spec, env, folder, flag, force):
     ref = s.reference(voice)
     s.check(all(voice[k] == v for k, v in ref.items()), "reference_changed")
     text = row.get(
-        "spoken_text", re.sub(r"\bYilena\b", "伊蕾娜", row["text"], flags=re.I)
+        "spoken_text",
+        re.sub(
+            r"(?<![A-Za-z0-9_])Yilena(?![A-Za-z0-9_])",
+            "伊蕾娜",
+            row["text"],
+            flags=re.I,
+        ),
     )
     parts = split(text)
     style = row.get(
@@ -233,6 +239,7 @@ def segment(row, spec, env, folder, flag, force):
             shutil.copyfile(tmp, stage)
             stage.replace(cached)
             checksum.write_text(s.digest(cached), encoding="ascii")
+    s.check(not flag.exists(), "cancelled")
     s.audio(tmp)
     tmp.rename(dest)
     return dict(

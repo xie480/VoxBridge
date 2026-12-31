@@ -12,8 +12,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from contextlib import contextmanager
 import msvcrt
+import time
 
-HOME = Path(os.environ["VOXBRIDGE_HOME"]).resolve()
+HOME = Path(os.environ.get("VOXBRIDGE_HOME", "")).resolve()
 OUTPUT = HOME / "output"
 CONFIG = HOME / "config.json"
 LIB = HOME / "voices.json"
@@ -38,12 +39,29 @@ def ident(value):
 
 def read(path):
     """读取 UTF-8 JSON 文件并返回对象。"""
-    return Path(path).read_text(encoding="utf-8-sig")
+    file = Path(path).resolve()
+    check(
+        not str(file).startswith("//") and not str(file).startswith(chr(92) * 2),
+        "remote_path",
+    )
+    return file.read_text(encoding="utf-8-sig")
 
 
 def load(path):
     """返回解析后的本地数据。"""
-    return json.loads(read(path))
+    return parse(read(path))
+
+
+def unique(pairs):
+    """同名键可能覆盖授权或缓存选择，拒绝歧义。"""
+    data = dict(pairs)
+    check(len(data) == len(pairs), "duplicate_key")
+    return data
+
+
+def parse(text):
+    """解析严格对象键的 JSON 文档。"""
+    return json.loads(text, object_pairs_hook=unique)
 
 
 def save(path, data):
@@ -60,18 +78,30 @@ def digest(path):
 
 
 @contextmanager
-def lock(name):
+def lock(name, wait=0):
     """持有指定本地资源的字节锁，进程退出即释放。"""
     with (HOME / (name + ".lock")).open("a+b") as stream:
         stream.seek(0)
-        try:
-            msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
-        except OSError:
-            raise ValueError("busy")
+        deadline = time.monotonic() + wait
+        while True:
+            try:
+                msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
+                break
+            except PermissionError:
+                check(time.monotonic() < deadline, "busy")
+                time.sleep(0.2)
         yield
 
 
 def audio(path):
+    """将 WAV 解码错误归为输入音频错误。"""
+    try:
+        return pcm(path)
+    except (EOFError, wave.Error) as exc:
+        raise ValueError("invalid_audio") from exc
+
+
+def pcm(path):
     """核对单声道 PCM 数据量、非静音和采样率，返回帧数与频率。"""
     with wave.open(str(path)) as wav:
         n, hz = wav.getnframes(), wav.getframerate()
@@ -90,6 +120,7 @@ def audio(path):
 def settings():
     """验证受信安装目录并返回程序与两份权重。"""
     cfg = load(CONFIG)
+    check(Path(cfg["root"]).is_absolute(), "invalid_root")
     root = Path(cfg["root"]).resolve()
     exe = root / "runtime/portable-cuda/voxcpm2-cli.exe"
     check(exe.is_file(), "missing_runtime")

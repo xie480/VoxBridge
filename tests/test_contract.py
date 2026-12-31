@@ -112,3 +112,54 @@ class Contract(unittest.TestCase):
                 0.1,
                 self.home,
             )
+
+    def test_input_contract(self):
+        """拒绝歧义字段、未知角色和未授权参数。"""
+        with self.assertRaisesRegex(ValueError, "duplicate_key"):
+            s.parse('{"cache":false,"cache":true}')
+        row = dict(id="x", text="测试", role="unknown")
+        spec = dict(schema_version=1, segments=[row])
+        self.assertEqual(self.cli("batch", data=spec)["error"], "unknown_role")
+        spec["exe"] = "unsafe"
+        self.assertEqual(self.cli("batch", data=spec)["error"], "unknown_option")
+        self.assertEqual(self.cli("speak")["error"], "invalid_arguments")
+
+    def test_cache(self):
+        """用合成 PCM 替代推理，验证口播映射、损坏缓存和重做。"""
+        ref = self.home / "sample.wav"
+        with wave.open(str(ref), "wb") as f:
+            f.setparams((1, 2, 48000, 0, "NONE", ""))
+            f.writeframes(b"\x01\x00" * 4800)
+        transcript = self.home / "sample.txt"
+        transcript.write_text("你好", encoding="utf8")
+        v = dict(
+            reference=str(ref),
+            transcript=str(transcript),
+            source="fixture",
+            authorization="test",
+            enabled=True,
+        )
+        v.update(s.reference(v))
+        env = ({}, "test", [], [], dict(default="a", voices={"a": v}))
+        row = dict(id="one", text="欢迎Yilena来访")
+
+        def fake(cmd, flag, timeout, cwd):
+            """记录口播内容并模拟成功写入已知 WAV。"""
+            self.assertEqual(cmd[2], "欢迎伊蕾娜来访")
+            Path(cmd[cmd.index("-o") + 1]).write_bytes(ref.read_bytes())
+
+        with (
+            patch.object(s, "HOME", self.home),
+            patch.object(s, "gpu", return_value=dict(free_mib=8000, utilization=0)),
+            patch.object(synth, "run", side_effect=fake) as run,
+        ):
+            for i, hit in enumerate([False, True, False, False, False]):
+                folder = self.home / str(i)
+                folder.mkdir()
+                if i == 2:
+                    next((self.home / "cache").glob("*.wav")).write_bytes(b"broken")
+                item = synth.segment(
+                    row, dict(cache=i != 4), env, folder, folder / "cancel", i == 3
+                )
+                self.assertEqual(item["cache_hit"], hit)
+            self.assertEqual(run.call_count, 4)
