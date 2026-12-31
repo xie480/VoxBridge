@@ -37,13 +37,17 @@ def ident(value):
     return value
 
 
+def local(path):
+    """拒绝显式网络共享与解析后指向共享的本地路径。"""
+    check(not str(path).replace("/", chr(92)).startswith(chr(92) * 2), "remote_path")
+    resolved = Path(path).resolve()
+    check(not str(resolved).startswith(chr(92) * 2), "remote_path")
+    return resolved
+
+
 def read(path):
     """读取 UTF-8 JSON 文件并返回对象。"""
-    file = Path(path).resolve()
-    check(
-        not str(file).startswith("//") and not str(file).startswith(chr(92) * 2),
-        "remote_path",
-    )
+    file = local(path)
     return file.read_text(encoding="utf-8-sig")
 
 
@@ -121,7 +125,7 @@ def settings():
     """验证受信安装目录并返回程序与两份权重。"""
     cfg = load(CONFIG)
     check(Path(cfg["root"]).is_absolute(), "invalid_root")
-    root = Path(cfg["root"]).resolve()
+    root = local(cfg["root"])
     exe = root / "runtime/portable-cuda/voxcpm2-cli.exe"
     check(exe.is_file(), "missing_runtime")
     models = [
@@ -158,7 +162,13 @@ def doctor():
     """探测版本能力、模型和输出写权限，返回诊断摘要。"""
     cfg, exe, models = settings()
     help_text = subprocess.run([exe, "--help"], capture_output=True, timeout=20)
-    check(b"--prompt-wav" in help_text.stdout + help_text.stderr, "unsupported_runtime")
+    check(
+        all(
+            arg in help_text.stdout + help_text.stderr
+            for arg in (b"--prompt-wav", b"--prompt-text", b"--seed", b"--steps")
+        ),
+        "unsupported_runtime",
+    )
     probe = OUTPUT / uuid.uuid4().hex
     probe.touch(exist_ok=False)
     probe.unlink()
@@ -178,7 +188,7 @@ def library():
 
 def reference(v):
     """验证本机参考素材并返回绑定的音频和转写摘要。"""
-    wav = Path(v["reference"]).resolve(strict=True)
+    wav = local(v["reference"])
     audio(wav)
     text = read(v["transcript"]).strip()
     check(
@@ -212,7 +222,7 @@ def voices(args):
                 "voice_conflict",
             )
             for field in ("reference", "transcript"):
-                v[field] = str(Path(v[field]).resolve(strict=True))
+                v[field] = str(local(v[field]))
             check(v["name"].strip() and v["language"].strip(), "invalid_voice")
             now = datetime.now(timezone.utc).isoformat()
             v.update(

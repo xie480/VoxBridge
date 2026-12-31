@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 import time
+import threading
 import wave
 from pathlib import Path
 from . import store as s
@@ -42,13 +43,25 @@ def split(text):
 def run(cmd, flag, timeout, cwd):
     """运行参数数组并轮询取消信号，仅停止由本调用持有的子进程。"""
     deadline = time.monotonic() + timeout
+    inference = Path(cmd[0]).name == "voxcpm2-cli.exe"
+    offloaded = threading.Event()
+
+    def inspect(stream):
+        """持续排空运行日志，仅保留 GPU 卸载证据，丢弃文本和路径。"""
+        for line in stream:
+            if re.search(rb"offloaded [1-9][0-9]*/[0-9]+ layers to GPU", line):
+                offloaded.set()
+
     with subprocess.Popen(
         cmd,
         cwd=cwd,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
+        stdout=subprocess.PIPE if inference else subprocess.DEVNULL,
+        stderr=subprocess.STDOUT,
         stdin=subprocess.DEVNULL,
     ) as proc:
+        if inference:
+            reader = threading.Thread(target=inspect, args=(proc.stdout,))
+            reader.start()
         try:
             while proc.poll() is None:
                 s.check(not flag.exists(), "cancelled")
@@ -58,6 +71,11 @@ def run(cmd, flag, timeout, cwd):
         finally:
             if proc.poll() is None:
                 proc.kill()
+                proc.wait()
+            if inference:
+                reader.join()
+        if inference:
+            s.check(offloaded.is_set(), "gpu_unverified")
 
 
 def join(files, dest):
@@ -246,6 +264,7 @@ def segment(row, spec, env, folder, flag, force):
         id=row["id"],
         voice_id=key,
         cache_hit=hit,
+        gpu_offload_verified=not hit,
         parts=len(parts),
         gpu_before=samples,
         speed=speed,
