@@ -223,3 +223,7 @@ Verified on Windows with an RTX 4060 Laptop GPU (8 GB), BaseLM Q8_0 + Acoustic F
 - MP3 export, busy-resource handling, error recovery and cancellation were tested locally.
 
 These are case-specific measurements, not general performance guarantees. Synthetic references were used; subjective quality, voice similarity, word-by-word pronunciation, actual Dot attachment delivery and production cross-skill integration have not been fully accepted.
+
+## License
+
+Original source code and documentation for which Yilena holds the applicable rights are licensed under the [MIT License](LICENSE). Third-party assets, dependencies, models, trademarks, and external resources remain subject to their own terms. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the scope.
