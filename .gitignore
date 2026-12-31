@@ -14,3 +14,4 @@ outputs/
 cache/
 voices.local.json
 config.local.json
+.project-context/
